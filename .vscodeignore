@@ -2,6 +2,7 @@
 .vscode-test/**
 .vscode-test.*
 .github/**
+.agents/**
 src/**
 # Tests are compiled by tsc into out/ so vscode-test can find them. The
 # shipped extension entry point is dist/extension.js (esbuild bundle, with

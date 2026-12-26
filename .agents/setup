@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Prepares an Amp orb to run `xvfb-run -a npm test`.
+# Must stay idempotent and non-interactive: it reruns on stale snapshots.
+# In the tryke project, tryke's own .agents/setup calls this script.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+echo "==> virtual display"
+# The orb image already has VS Code's other libraries, because it ships Chrome.
+if ! command -v xvfb-run >/dev/null; then
+  sudo apt-get update -qq
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb
+fi
+
+echo "==> npm ci"
+npm ci --no-audit --no-fund
+
+echo "==> vs code"
+# Fills .vscode-test/, which vscode-test reuses.
+node -e 'require("@vscode/test-electron").downloadAndUnzipVSCode().catch((error) => { console.error(error); process.exit(1); })'
+
+echo "tryke-vscode setup complete"
