@@ -76,7 +76,7 @@ function markExited(proc: cp.ChildProcess): void {
   });
 }
 
-function fakeReadyProc(pid = 5678): cp.ChildProcess {
+function fakeReadyProc(pid = 5678, closeOnInitialize = false): cp.ChildProcess {
   const proc = fakeProc(pid);
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -90,6 +90,8 @@ function fakeReadyProc(pid = 5678): cp.ChildProcess {
       stdout.write(
         JSON.stringify({ jsonrpc: "2.0", id: request.id, result: null }) + "\n",
       );
+    } else if (closeOnInitialize && request.method === "initialize") {
+      stdout.end();
     } else {
       const error = { code: -32601, message: `method not found: ${request.method}` };
       stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error }) + "\n");
@@ -280,5 +282,16 @@ suite("server state machine", () => {
       failing.emit("exit", 0, null);
     }
     assert.strictEqual(_getStateForTesting().kind, "idle");
+  });
+
+  test("ensureServer fails when the session closes before initialize is answered", async () => {
+    const proc = fakeReadyProc(5678, true);
+    _setSpawnForTesting((() => proc) as typeof cp.spawn);
+
+    await assert.rejects(ensureServer(defaultConfig(), "/workspace"), /connection closed/i);
+    assert.strictEqual(_getStateForTesting().kind, "stopping");
+
+    markExited(proc);
+    proc.emit("exit", 0, null);
   });
 });

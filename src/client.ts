@@ -91,6 +91,10 @@ export class TrykeClient {
       this.supportsCancel = capabilities.cancel ?? false;
       log("client: server version", version, "capabilities", JSON.stringify(capabilities));
     } catch (err) {
+      // A closed session is a failed start, not an older server.
+      if (!this.input) {
+        throw err;
+      }
       // Servers through 0.0.30 reject `initialize` as an unknown method.
       log("client: no server capabilities —", err instanceof Error ? err.message : String(err));
     }
