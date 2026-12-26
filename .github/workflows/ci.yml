@@ -42,6 +42,11 @@ jobs:
       - run: npm run compile
       # Skip the pretest lifecycle: lint and typecheck run in parallel jobs.
       - run: xvfb-run -a npm test --ignore-scripts
+      - uses: astral-sh/setup-uv@v7
+      # The runner's main branch, so a change there that breaks this plugin
+      # shows up here before it is released.
+      - run: uv tool install git+https://github.com/thejchap/tryke
+      - run: TRYKE_PYTHON="$(uv tool dir)/tryke/bin/python" xvfb-run -a npm run test:e2e
 
   ci:
     if: always()
