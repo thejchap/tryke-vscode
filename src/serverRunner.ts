@@ -62,6 +62,8 @@ export async function runServer(
   // The server speaks JSON-RPC over its own stdio, so every run shares
   // the one session owned by serverManager. Per-run isolation comes from
   // run_id filtering in dispatchRun, not from per-run connections.
+  // A server that is ignoring a cancel is about to be replaced.
+  await pendingCancel;
   const client = await ensureServer(config, workspaceRoot);
   // One-off run: cancelling it must stop the server-side run even when that
   // takes the whole server down.
@@ -92,6 +94,9 @@ export async function runServerWithClient(
     stopServerOnCancel: false,
   });
 }
+
+// The latest cancel; settles once the server has answered it or is gone.
+let pendingCancel: Promise<void> = Promise.resolve();
 
 async function cancelRun(
   client: DispatchClient,
@@ -212,7 +217,7 @@ export async function dispatchRun(
     await new Promise<void>((resolve, reject) => {
       cancelSub = token.onCancellationRequested(() => {
         if (client.supportsCancel) {
-          void cancelRun(client, runId, opts.stopServerOnCancel);
+          pendingCancel = cancelRun(client, runId, opts.stopServerOnCancel);
         } else if (opts.stopServerOnCancel) {
           // serverManager moves to `stopping` before disconnecting, so the
           // next ensureServer waits for this child and starts a clean one.
