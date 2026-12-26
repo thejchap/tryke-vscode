@@ -30,19 +30,19 @@ function generateRunId(): string {
 // tests pass an in-memory fake to drive the dispatcher without a real
 // server process.
 export interface DispatchClient {
+  readonly supportsCancel: boolean;
   onNotification(method: string, handler: (params: unknown) => void): void;
   offNotification(method: string, handler: (params: unknown) => void): void;
   request<T = unknown>(method: string, params?: unknown): Promise<T>;
 }
 
 export interface DispatchOptions {
-  // On cancellation, tear down the shared stdio session via stopServer(). The
-  // server protocol has no per-run cancel, so closing the session is the only
-  // way to actually stop the server-side worker run. But the session is shared
+  // How to cancel on a server that cannot cancel one run (tryke <= 0.0.30):
+  // tear down the shared stdio session via stopServer(). The session is shared
   // by every run and watch session on this server, so only a one-off run may
   // opt in — a watch-mode dispatch must resolve WITHOUT stopping the server,
   // or cancelling one run would kill every other run and the watch session
-  // sharing it. Per-run result isolation still comes from run_id filtering.
+  // sharing it.
   stopServerOnCancel: boolean;
 }
 
@@ -59,8 +59,8 @@ export async function runServer(
   // the one session owned by serverManager. Per-run isolation comes from
   // run_id filtering in dispatchRun, not from per-run connections.
   const client = await ensureServer(config, workspaceRoot);
-  // One-off run: cancelling it should stop the server-side run, and this run
-  // owns the (freshly ensured) session, so opt into stopping the server.
+  // One-off run: cancelling it must stop the server-side run even when that
+  // takes the whole server down.
   await dispatchRun(client, request, testRun, testMap, config, workspaceRoot, token, {
     stopServerOnCancel: true,
   });
@@ -83,8 +83,7 @@ export async function runServerWithClient(
   // run resolved, dropping it before the next handler set is installed.
   //
   // Watch mode shares one persistent session across the whole session's life,
-  // so a cancelled rerun must NOT stop the server — it just drops its handlers
-  // and resolves. The WatchSession owns server teardown separately.
+  // so a cancelled rerun must NOT stop the server.
   await dispatchRun(client, request, testRun, testMap, config, workspaceRoot, token, {
     stopServerOnCancel: false,
   });
@@ -182,16 +181,14 @@ export async function dispatchRun(
   let cancelSub: vscode.Disposable | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
-      // The server protocol has no per-run cancellation request. For a one-off
-      // run (stopServerOnCancel), closing the extension-owned stdio session is
-      // the only way to stop the active worker run rather than merely
-      // abandoning its notifications; serverManager moves to `stopping` before
-      // disconnecting, so the next ensureServer waits for this child and starts
-      // a clean one. A watch-mode dispatch shares the session with every other
-      // run, so it must only drop its handlers (in the finally) and resolve —
-      // never stop the shared server.
       cancelSub = token.onCancellationRequested(() => {
-        if (opts.stopServerOnCancel) {
+        if (client.supportsCancel) {
+          client.request("cancel", { run_id: runId }).catch((err: unknown) => {
+            log("server: cancel failed —", err instanceof Error ? err.message : String(err));
+          });
+        } else if (opts.stopServerOnCancel) {
+          // serverManager moves to `stopping` before disconnecting, so the
+          // next ensureServer waits for this child and starts a clean one.
           stopServer();
         }
         resolve();

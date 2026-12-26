@@ -188,6 +188,11 @@ export const RunResponseSchema = z.object({
   summary: TrykeRunSummarySchema,
 });
 
+export const InitializeResponseSchema = z.object({
+  version: z.string(),
+  capabilities: z.object({ cancel: z.boolean().optional() }),
+});
+
 // Inferred types — these are the canonical TS types for the wire format.
 export type TrykeExpectedAssertion = z.infer<typeof TrykeExpectedAssertionSchema>;
 export type TrykeAssertion = z.infer<typeof TrykeAssertionSchema>;

@@ -8,12 +8,12 @@ VS Code integration for [Tryke](https://github.com/thejchap/tryke) — a fast Ru
 
 
 
-Tests show up in the native VS Code Test Explorer. Run, debug, and watch tests with inline pass/fail gutter decorations and per-assertion diagnostics routed through Tryke's JSON event stream.
+Tests show up in the native VS Code Test Explorer. Run and watch tests with inline pass/fail gutter decorations and per-assertion diagnostics routed through Tryke's JSON event stream.
 
 ## Requirements
 
 - [Tryke](https://pypi.org/project/tryke/) installed and on `PATH` (or set `tryke.command` to its full path).
-- A workspace containing a `pyproject.toml`.
+- A workspace containing a `pyproject.toml` or `tryke.toml`.
 
 Install Tryke with your package manager of choice:
 
@@ -27,7 +27,7 @@ See the [Tryke docs](https://thejchap.github.io/tryke/) for writing tests.
 
 ## Features
 
-- **Test Explorer integration** — discover, run, and debug Tryke tests from the VS Code sidebar.
+- **Test Explorer integration** — discover and run Tryke tests from the VS Code sidebar.
 - **`@test.cases` parametrized tests** — each case (`square[zero]`, `square[one]`, …) appears as its own item with full fidelity.
 - **Server mode** — EXPERIMENTAL - IDE communicates with Tryke over an LSP-style client/server connection.
 - **Direct mode** — spawns `tryke test` per run.

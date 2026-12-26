@@ -1,6 +1,6 @@
 import { Readable, Writable } from "stream";
 import { JsonRpcRequest, JsonRpcMessage } from "./types";
-import { JsonRpcMessageSchema } from "./schema";
+import { InitializeResponseSchema, JsonRpcMessageSchema } from "./schema";
 import { log } from "./log";
 
 type NotificationHandler = (params: unknown) => void;
@@ -11,6 +11,9 @@ type NotificationHandler = (params: unknown) => void;
 // The transport is a single session per server process — there is no
 // reconnect; when the streams close the server is gone.
 export class TrykeClient {
+  /** Whether the server can cancel one run. Set by `initialize`. */
+  supportsCancel = false;
+
   private input: Writable | undefined;
   private output: Readable | undefined;
   private nextId = 1;
@@ -77,6 +80,20 @@ export class TrykeClient {
         reject(err instanceof Error ? err : new Error(String(err)));
       }
     });
+  }
+
+  /** Learn which optional requests this server accepts. */
+  async initialize(): Promise<void> {
+    try {
+      const { version, capabilities } = InitializeResponseSchema.parse(
+        await this.request("initialize"),
+      );
+      this.supportsCancel = capabilities.cancel ?? false;
+      log("client: server version", version, "capabilities", JSON.stringify(capabilities));
+    } catch (err) {
+      // Servers through 0.0.30 reject `initialize` as an unknown method.
+      log("client: no server capabilities —", err instanceof Error ? err.message : String(err));
+    }
   }
 
   onNotification(method: string, handler: NotificationHandler): void {

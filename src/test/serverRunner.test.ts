@@ -118,6 +118,7 @@ suite("collectLeafServerIds", () => {
 // stall waiting on the broadcast — mirrors the real server's "flush
 // notifications, then respond" order from the test's perspective.
 class TrackingClient implements DispatchClient {
+  supportsCancel = false;
   attached = new Map<string, Set<(p: unknown) => void>>();
   onNotification(method: string, handler: (p: unknown) => void): void {
     let s = this.attached.get(method);
@@ -289,6 +290,50 @@ suite("dispatchRun handler lifecycle", () => {
     );
     assert.strictEqual(client.totalAttached(), 0, "handlers must still be cleaned up");
     _setStateForTesting({ kind: "idle" });
+  });
+
+  test("cancels only its own run when the server supports it", async () => {
+    const client = new TrackingClient();
+    client.supportsCancel = true;
+    const sent: { method: string; params: unknown }[] = [];
+    client.request = <T = unknown>(method: string, params?: unknown): Promise<T> => {
+      sent.push({ method, params });
+      return new Promise<T>(() => undefined);
+    };
+    const tokenSource = new vscode.CancellationTokenSource();
+    let disconnected = false;
+    _setStateForTesting({
+      kind: "running",
+      proc: {} as unknown as import("child_process").ChildProcess,
+      client: {
+        disconnect: () => {
+          disconnected = true;
+        },
+      } as unknown as import("../client").TrykeClient,
+    });
+
+    const runP = dispatchRun(
+      client,
+      request(),
+      {} as unknown as vscode.TestRun,
+      new Map(),
+      defaultConfig(),
+      "/workspace",
+      tokenSource.token,
+      { stopServerOnCancel: true },
+    );
+    tokenSource.cancel();
+    await runP;
+    _setStateForTesting({ kind: "idle" });
+
+    assert.deepStrictEqual(
+      sent.map((s) => s.method),
+      ["run", "cancel"],
+    );
+    const [run, cancel] = sent;
+    assert.ok(run && cancel);
+    assert.deepStrictEqual(cancel.params, { run_id: (run.params as { run_id: string }).run_id });
+    assert.strictEqual(disconnected, false, "the server must survive a cancelled run");
   });
 
   test("does not dispatch a run when the token is already cancelled on entry", async () => {

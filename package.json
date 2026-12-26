@@ -32,7 +32,8 @@
     "Testing"
   ],
   "activationEvents": [
-    "workspaceContains:**/pyproject.toml"
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/tryke.toml"
   ],
   "main": "./dist/extension.js",
   "contributes": {

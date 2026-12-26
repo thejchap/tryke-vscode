@@ -90,6 +90,9 @@ function fakeReadyProc(pid = 5678): cp.ChildProcess {
       stdout.write(
         JSON.stringify({ jsonrpc: "2.0", id: request.id, result: null }) + "\n",
       );
+    } else {
+      const error = { code: -32601, message: `method not found: ${request.method}` };
+      stdout.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, error }) + "\n");
     }
   });
   Object.assign(proc, {
