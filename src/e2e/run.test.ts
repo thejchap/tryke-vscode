@@ -128,4 +128,25 @@ suite("Test Explorer in a tryke.toml-only workspace", () => {
     assert.strictEqual((await runAll())["test_slow.py::slow"], PASSED);
     assert.strictEqual((await slowTestPids()).server, server, "the server was restarted");
   });
+
+  test("a run started right after stopping one on a frozen server passes", async () => {
+    await setMode("server");
+    fs.writeFileSync(file("hold"), "");
+    const run = runAll();
+    const { server } = await slowTestPids();
+    process.kill(server, "SIGSTOP");
+    try {
+      await vscode.commands.executeCommand("testing.cancelRun");
+      assert.notStrictEqual((await run)["test_slow.py::slow"], PASSED);
+
+      fs.rmSync(file("hold"));
+      assert.strictEqual((await runAll())["test_slow.py::slow"], PASSED);
+      assert.notStrictEqual((await slowTestPids()).server, server);
+      assert.ok(!alive(server), "the frozen server is still running");
+    } finally {
+      if (alive(server)) {
+        process.kill(server, "SIGCONT");
+      }
+    }
+  });
 });

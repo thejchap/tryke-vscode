@@ -298,7 +298,7 @@ suite("dispatchRun handler lifecycle", () => {
     const sent: { method: string; params: unknown }[] = [];
     client.request = <T = unknown>(method: string, params?: unknown): Promise<T> => {
       sent.push({ method, params });
-      return new Promise<T>(() => undefined);
+      return method === "cancel" ? Promise.resolve({} as T) : new Promise<T>(() => undefined);
     };
     const tokenSource = new vscode.CancellationTokenSource();
     let disconnected = false;
@@ -334,6 +334,48 @@ suite("dispatchRun handler lifecycle", () => {
     assert.ok(run && cancel);
     assert.deepStrictEqual(cancel.params, { run_id: (run.params as { run_id: string }).run_id });
     assert.strictEqual(disconnected, false, "the server must survive a cancelled run");
+  });
+
+  test("a failed cancel does not stop the server that replaced its own", async () => {
+    // Restarting the server closes the old session, which rejects the cancel.
+    const client = new TrackingClient();
+    client.supportsCancel = true;
+    client.request = <T = unknown>(method: string): Promise<T> =>
+      method === "cancel"
+        ? Promise.reject(new Error("Client disconnected"))
+        : new Promise<T>(() => undefined);
+    const tokenSource = new vscode.CancellationTokenSource();
+    let disconnected = false;
+    const serverProc = {
+      exitCode: null,
+      once: () => serverProc,
+    } as unknown as import("child_process").ChildProcess;
+    _setStateForTesting({
+      kind: "running",
+      proc: serverProc,
+      client: {
+        disconnect: () => {
+          disconnected = true;
+        },
+      } as unknown as import("../client").TrykeClient,
+    });
+
+    const runP = dispatchRun(
+      client,
+      request(),
+      {} as unknown as vscode.TestRun,
+      new Map(),
+      defaultConfig(),
+      "/workspace",
+      tokenSource.token,
+      { stopServerOnCancel: true },
+    );
+    tokenSource.cancel();
+    await runP;
+    await new Promise((resolve) => setImmediate(resolve));
+    _setStateForTesting({ kind: "idle" });
+
+    assert.strictEqual(disconnected, false, "the replacement server must survive");
   });
 
   test("does not dispatch a run when the token is already cancelled on entry", async () => {
