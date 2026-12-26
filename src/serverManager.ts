@@ -250,9 +250,14 @@ export function stopServer(): void {
 /**
  * Stop the server and resolve once the process has actually exited (or
  * the wait times out). Used by the stop/restart commands so a follow-up
- * `ensureServer` doesn't race the dying process.
+ * `ensureServer` doesn't race the dying process. With `client`, does
+ * nothing unless that is still the running server's session, so a late
+ * caller can't stop the server that replaced it.
  */
-export async function stopServerAndWait(): Promise<void> {
+export async function stopServerAndWait(client?: object): Promise<void> {
+  if (client && !(state.kind === "running" && state.client === client)) {
+    return;
+  }
   const proc = currentProc();
   stopServer();
   if (proc) {

@@ -7,8 +7,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Activate in workspaces that have a `tryke.toml` but no `pyproject.toml`.
 - Server mode: stopping a run now ends only that run and keeps the server
-  alive, on Tryke versions that support it. Older versions still restart the
-  server.
+  alive, on Tryke versions that support it. Older versions, and a server that
+  does not answer within 2 seconds, still restart the server.
 - Docs: remove the claim that tests can be debugged from the Test Explorer.
 
 ## [0.0.10] - 2026-07-04

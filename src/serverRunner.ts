@@ -9,7 +9,7 @@ import {
 } from "./schema";
 import { reportResult } from "./resultMapper";
 import { assertionGutter } from "./assertionGutter";
-import { ensureServer, stopServer } from "./serverManager";
+import { ensureServer, stopServer, stopServerAndWait } from "./serverManager";
 import { buildTestId } from "./testId";
 import { log } from "./log";
 
@@ -21,6 +21,10 @@ import { log } from "./log";
 // above any normal flush latency on a healthy connection; if it hits, the
 // server has almost certainly crashed mid-run and this is the recovery path.
 const RUN_COMPLETE_GRACE_MS = 2000;
+
+// The server answers `cancel` before it stops the run, so one that takes this
+// long is stuck. Same limit as neotest-tryke.
+const CANCEL_TIMEOUT_MS = 2000;
 
 function generateRunId(): string {
   return `vscode-${crypto.randomUUID()}`;
@@ -37,8 +41,8 @@ export interface DispatchClient {
 }
 
 export interface DispatchOptions {
-  // How to cancel on a server that cannot cancel one run (tryke <= 0.0.30):
-  // tear down the shared stdio session via stopServer(). The session is shared
+  // How to cancel on a server that cannot cancel one run (tryke <= 0.0.30) or
+  // does not answer: tear down the shared stdio session. The session is shared
   // by every run and watch session on this server, so only a one-off run may
   // opt in — a watch-mode dispatch must resolve WITHOUT stopping the server,
   // or cancelling one run would kill every other run and the watch session
@@ -87,6 +91,31 @@ export async function runServerWithClient(
   await dispatchRun(client, request, testRun, testMap, config, workspaceRoot, token, {
     stopServerOnCancel: false,
   });
+}
+
+async function cancelRun(
+  client: DispatchClient,
+  runId: string,
+  stopServerIfStuck: boolean,
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`no answer within ${CANCEL_TIMEOUT_MS} ms`)),
+      CANCEL_TIMEOUT_MS,
+    );
+  });
+  try {
+    await Promise.race([client.request("cancel", { run_id: runId }), timeout]);
+  } catch (err) {
+    log("server: cancel failed —", err instanceof Error ? err.message : String(err));
+    if (stopServerIfStuck) {
+      // Waiting is what escalates to SIGKILL, which a frozen server needs.
+      await stopServerAndWait(client);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function dispatchRun(
@@ -183,9 +212,7 @@ export async function dispatchRun(
     await new Promise<void>((resolve, reject) => {
       cancelSub = token.onCancellationRequested(() => {
         if (client.supportsCancel) {
-          client.request("cancel", { run_id: runId }).catch((err: unknown) => {
-            log("server: cancel failed —", err instanceof Error ? err.message : String(err));
-          });
+          void cancelRun(client, runId, opts.stopServerOnCancel);
         } else if (opts.stopServerOnCancel) {
           // serverManager moves to `stopping` before disconnecting, so the
           // next ensureServer waits for this child and starts a clean one.
