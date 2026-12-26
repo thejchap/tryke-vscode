@@ -235,8 +235,7 @@ suite("server state machine", () => {
 
     let spawnCount = 0;
     let replacement: cp.ChildProcess | undefined;
-    _setSpawnForTesting(((...args: Parameters<typeof cp.spawn>) => {
-      void args;
+    _setSpawnForTesting((() => {
       spawnCount++;
       replacement = fakeReadyProc(2000);
       return replacement;
@@ -262,8 +261,7 @@ suite("server state machine", () => {
   test("readiness failure tears down via the stop path, not idle + bare SIGTERM", async () => {
     _setStateForTesting({ kind: "idle" });
     let failing: cp.ChildProcess | undefined;
-    _setSpawnForTesting(((...args: Parameters<typeof cp.spawn>) => {
-      void args;
+    _setSpawnForTesting((() => {
       failing = fakeFailingReadyProc(7777);
       return failing;
     }) as typeof cp.spawn);
