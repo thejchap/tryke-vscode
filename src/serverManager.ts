@@ -327,7 +327,7 @@ async function waitForReady(client: TrykeClient): Promise<TrykeClient> {
     timer = t;
   });
   try {
-    await Promise.race([client.request("ping"), timeout]);
+    await Promise.race([client.request("ping").then(() => client.initialize()), timeout]);
     log("server: ready after", Date.now() - start, "ms");
     return client;
   } finally {

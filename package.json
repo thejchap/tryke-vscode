@@ -32,7 +32,8 @@
     "Testing"
   ],
   "activationEvents": [
-    "workspaceContains:**/pyproject.toml"
+    "workspaceContains:**/pyproject.toml",
+    "workspaceContains:**/tryke.toml"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -177,7 +178,8 @@
     "typecheck": "tsc -p ./ --noEmit",
     "pretest": "npm run compile && npm run typecheck && npm run lint",
     "lint": "oxlint src",
-    "test": "vscode-test",
+    "test": "vscode-test --label unit",
+    "test:e2e": "npm run compile && npm run bundle && vscode-test --label e2e",
     "package": "npm run bundle:prod && vsce package",
     "publish": "vsce publish"
   },

@@ -1,0 +1,10 @@
+{
+  "name": "tryke-e2e-harness",
+  "description": "Test-only extension. Exposes the proposed API that reads Test Explorer results.",
+  "publisher": "thejchap",
+  "version": "0.0.0",
+  "private": true,
+  "engines": { "vscode": "^1.144.0" },
+  "main": "./extension.js",
+  "enabledApiProposals": ["testObserver"]
+}

@@ -17,6 +17,13 @@ npm run typecheck
 npm test
 ```
 
+Run the extension in a real VS Code against a real Tryke. Set `TRYKE_COMMAND`
+and `TRYKE_PYTHON` if they are not `tryke` and `python3` on `PATH`:
+
+```bash
+npm run test:e2e
+```
+
 Build a production bundle and package it as a VSIX with:
 
 ```bash
