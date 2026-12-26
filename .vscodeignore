@@ -2,6 +2,7 @@
 .vscode-test/**
 .vscode-test.*
 .github/**
+.agents/**
 src/**
 e2e/**
 # Tests are compiled by tsc into out/ so vscode-test can find them. The
