@@ -204,12 +204,16 @@ function collectTests(
       proc.kill("SIGKILL");
     }, COLLECT_TIMEOUT_MS);
 
-    proc.stdout.on("data", (data: Buffer) => {
-      stdout += data.toString();
+    // Decode in the stream: a character can be split between two chunks.
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+
+    proc.stdout.on("data", (data: string) => {
+      stdout += data;
     });
 
-    proc.stderr.on("data", (data: Buffer) => {
-      stderr += data.toString();
+    proc.stderr.on("data", (data: string) => {
+      stderr += data;
     });
 
     proc.on("error", (err) => {

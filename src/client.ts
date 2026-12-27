@@ -20,7 +20,7 @@ export class TrykeClient {
   private pending = new Map<number, { resolve: (value: unknown) => void; reject: (err: Error) => void }>();
   private notificationHandlers = new Map<string, NotificationHandler[]>();
   private buffer = "";
-  private readonly onData = (data: Buffer | string): void => this.handleData(data.toString());
+  private readonly onData = (data: string): void => this.handleData(data);
   private readonly onEnd = (): void => this.handleClosed("server closed its output");
   private readonly onInputError = (err: Error): void => {
     // Writing to a dead child's stdin emits EPIPE asynchronously; without a
@@ -45,6 +45,8 @@ export class TrykeClient {
     this.input = input;
     this.output = output;
     input.on("error", this.onInputError);
+    // Decode in the stream: a character can be split between two chunks.
+    output.setEncoding("utf8");
     output.on("data", this.onData);
     output.on("end", this.onEnd);
     output.on("error", this.onOutputError);

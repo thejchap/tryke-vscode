@@ -1,6 +1,9 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import * as vscode from "vscode";
-import { buildArgs, collectLeafNames } from "../directRunner";
+import { buildArgs, collectLeafNames, runDirect } from "../directRunner";
 import type { TrykeConfig } from "../config";
 
 const ROOT = "/workspace/proj";
@@ -196,5 +199,46 @@ suite("collectLeafNames", () => {
     const names: string[] = [];
     collectLeafNames(outer, names);
     assert.deepStrictEqual(names, ["test_x"]);
+  });
+});
+
+suite("runDirect", () => {
+  test("reads a character that is split between two chunks", async function () {
+    if (process.platform === "win32") {
+      this.skip(); // The stand-in for tryke is a shell script.
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tryke-direct-"));
+    try {
+      const event = Buffer.from(
+        JSON.stringify({
+          event: "test_complete",
+          result: {
+            test: { name: "größe", module_path: "test_a", file_path: "test_a.py" },
+            outcome: { status: "passed" },
+            duration: { secs: 0, nanos: 0 },
+          },
+        }) + "\n",
+      );
+      const middle = event.indexOf("ö") + 1;
+      fs.writeFileSync(path.join(dir, "first"), event.subarray(0, middle));
+      fs.writeFileSync(path.join(dir, "second"), event.subarray(middle));
+      const command = path.join(dir, "tryke");
+      fs.writeFileSync(command, "#!/bin/sh\ncat first\nsleep 0.2\ncat second\n", { mode: 0o755 });
+
+      const passed: string[] = [];
+      const testRun = {
+        started: () => undefined,
+        appendOutput: () => undefined,
+        passed: (testItem: vscode.TestItem) => passed.push(testItem.id),
+      } as unknown as vscode.TestRun;
+      const id = "test_a.py::größe";
+      const token = new vscode.CancellationTokenSource().token;
+      const tests = new Map([[id, item(id)]]);
+      await runDirect(request(), testRun, tests, defaultConfig({ command }), dir, token);
+
+      assert.deepStrictEqual(passed, [id]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
