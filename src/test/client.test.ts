@@ -67,6 +67,21 @@ suite("TrykeClient over stdio streams", () => {
     assert.deepStrictEqual(seen, [{ run_id: "r1" }]);
   });
 
+  test("reads a character that is split between two chunks", async () => {
+    const { client, output } = attachedClient();
+    const seen: unknown[] = [];
+    client.onNotification("run_complete", (params) => seen.push(params));
+
+    const line = Buffer.from('{"jsonrpc":"2.0","method":"run_complete","params":{"run_id":"größe"}}\n');
+    const middle = line.indexOf("ö") + 1;
+    output.write(line.subarray(0, middle));
+    await tick();
+    output.write(line.subarray(middle));
+    await tick();
+
+    assert.deepStrictEqual(seen, [{ run_id: "größe" }]);
+  });
+
   test("skips malformed and non-RPC lines without breaking the session", async () => {
     const { client, output } = attachedClient();
 

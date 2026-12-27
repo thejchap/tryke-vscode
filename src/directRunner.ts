@@ -29,8 +29,12 @@ export async function runDirect(
 
     let buffer = "";
 
-    proc.stdout.on("data", (data: Buffer) => {
-      buffer += data.toString();
+    // Decode in the stream: a character can be split between two chunks.
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+
+    proc.stdout.on("data", (data: string) => {
+      buffer += data;
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
 
@@ -68,8 +72,7 @@ export async function runDirect(
       }
     });
 
-    proc.stderr.on("data", (data: Buffer) => {
-      const text = data.toString();
+    proc.stderr.on("data", (text: string) => {
       log("stderr:", text.slice(0, 500));
       testRun.appendOutput(text.replace(/\n/g, "\r\n"));
     });
