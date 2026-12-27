@@ -13,6 +13,8 @@ type NotificationHandler = (params: unknown) => void;
 export class TrykeClient {
   /** Whether the server can cancel one run. Set by `initialize`. */
   supportsCancel = false;
+  /** Whether the server accepts `debug: true` runs. Set by `initialize`. */
+  supportsDebug = false;
 
   private input: Writable | undefined;
   private output: Readable | undefined;
@@ -91,6 +93,7 @@ export class TrykeClient {
         await this.request("initialize"),
       );
       this.supportsCancel = capabilities.cancel ?? false;
+      this.supportsDebug = capabilities.debug ?? false;
       log("client: server version", version, "capabilities", JSON.stringify(capabilities));
     } catch (err) {
       // A closed session is a failed start, not an older server.
