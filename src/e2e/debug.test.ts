@@ -19,13 +19,16 @@ async function lineOf(file: vscode.Uri, text: string): Promise<number> {
 }
 
 function serverCanDebug(): boolean {
-  const command = vscode.workspace.getConfiguration("tryke").get<string>("command");
-  assert.ok(command !== undefined);
-  const { stdout, error } = cp.spawnSync(command, ["server", "--root", root], {
+  const config = vscode.workspace.getConfiguration("tryke");
+  const command = config.get<string>("command");
+  const python = config.get<string>("python");
+  assert.ok(command !== undefined && python !== undefined);
+  const { stdout, stderr, status, error } = cp.spawnSync(command, ["server", "--root", root, "--python", python], {
     input: '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n',
     encoding: "utf8",
   });
   assert.ifError(error);
+  assert.strictEqual(status, 0, `tryke server failed: ${stderr}`);
   for (const line of stdout.split("\n").filter((l) => l !== "")) {
     const message = JSON.parse(line) as { id?: number; result?: unknown };
     if (message.id === 1) {
