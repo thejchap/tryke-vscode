@@ -27,14 +27,16 @@ async function attach(
   ready: DebugReadyParams,
   testRun: vscode.TestRun,
   onDetach: () => void,
-): Promise<vscode.Disposable> {
+  subs: vscode.Disposable[],
+): Promise<void> {
   const config = buildAttachConfig(ready);
   log("debug: attaching to worker pid", ready.pid, "at", `${ready.host}:${ready.port}`);
 
   // The Stop button only detaches from an attached process, which would leave
   // the tests running. Watching the requests, not the end of the session, tells
   // that apart from a worker that crashed and still has a result to report.
-  const tracker = vscode.debug.registerDebugAdapterTrackerFactory(config.type, {
+  // Registered before the wait below, because the run can end during it.
+  subs.push(vscode.debug.registerDebugAdapterTrackerFactory(config.type, {
     createDebugAdapterTracker(session) {
       const connect = session.configuration["connect"] as { port?: number } | undefined;
       // Sessions for the test's own subprocesses have a parent.
@@ -60,23 +62,17 @@ async function attach(
         },
       };
     },
-  });
-  try {
-    const started = await vscode.debug.startDebugging(
-      vscode.workspace.workspaceFolders?.[0],
-      config,
-      // Linking the run closes the session when the run ends. The run has
-      // already started, so saving files now would only make them differ from
-      // the code that is running.
-      { testRun, suppressSaveBeforeStart: true },
-    );
-    if (!started) {
-      throw new Error("VS Code could not attach the Python debugger");
-    }
-    return tracker;
-  } catch (err) {
-    tracker.dispose();
-    throw err;
+  }));
+  const started = await vscode.debug.startDebugging(
+    vscode.workspace.workspaceFolders?.[0],
+    config,
+    // Linking the run closes the session when the run ends. The run has
+    // already started, so saving files now would only make them differ from
+    // the code that is running.
+    { testRun, suppressSaveBeforeStart: true },
+  );
+  if (!started) {
+    throw new Error("VS Code could not attach the Python debugger");
   }
 }
 
@@ -103,7 +99,7 @@ export async function runDebug(
 
   const cancellation = new vscode.CancellationTokenSource();
   const cancel = (): void => cancellation.cancel();
-  const subs = [cancellation, token.onCancellationRequested(cancel)];
+  const subs: vscode.Disposable[] = [cancellation, token.onCancellationRequested(cancel)];
   if (token.isCancellationRequested) {
     cancel();
   }
@@ -118,9 +114,7 @@ export async function runDebug(
       cancellation.token,
       {
         stopServerOnCancel: true,
-        onDebugReady: async (ready) => {
-          subs.push(await attach(ready, testRun, cancel));
-        },
+        onDebugReady: (ready) => attach(ready, testRun, cancel, subs),
       },
     );
   } finally {

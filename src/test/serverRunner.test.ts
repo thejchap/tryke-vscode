@@ -463,6 +463,7 @@ suite("dispatchRun debug runs", () => {
     });
     assert.strictEqual(client.sent[0]?.params.debug, true);
     client.emit("debug_ready", { ...ready, run_id: "someone-else" });
+    client.emit("debug_ready", { run_id: "someone-else", port: "malformed" });
     client.emit("debug_ready", { ...ready, run_id: client.runId });
     client.emit("run_complete", { run_id: client.runId });
     await run;

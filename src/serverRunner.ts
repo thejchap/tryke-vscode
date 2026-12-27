@@ -220,6 +220,10 @@ export async function dispatchRun(
   const { onDebugReady: attachDebugger } = opts;
   let attachFailed: ((err: unknown) => void) | undefined;
   const onDebugReady = (params: unknown): void => {
+    const owner = DebugReadyParamsSchema.pick({ run_id: true }).safeParse(params);
+    if (owner.success && owner.data.run_id !== runId) {
+      return;
+    }
     const parsed = DebugReadyParamsSchema.safeParse(params);
     if (!parsed.success) {
       // The worker waits until something attaches, so this can't be skipped.
@@ -227,9 +231,7 @@ export async function dispatchRun(
       attachFailed?.(new Error("Tryke sent an unexpected debug_ready message"));
       return;
     }
-    if (parsed.data.run_id === runId) {
-      attachDebugger?.(parsed.data).catch((err: unknown) => attachFailed?.(err));
-    }
+    attachDebugger?.(parsed.data).catch((err: unknown) => attachFailed?.(err));
   };
 
   client.onNotification("run_start", onRunStart);
