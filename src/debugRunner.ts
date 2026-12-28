@@ -57,6 +57,7 @@ async function attach(
             message.arguments?.restart !== true &&
             !terminated
           ) {
+            log("debug: debugger stopped, cancelling the run");
             onDetach();
           }
         },
@@ -74,6 +75,7 @@ async function attach(
   if (!started) {
     throw new Error("VS Code could not attach the Python debugger");
   }
+  log("debug: session started for worker pid", ready.pid);
 }
 
 /**
