@@ -188,7 +188,7 @@
     "@types/node": "26.x",
     "@types/vscode": "^1.150.0",
     "@vscode/test-cli": "^0.0.15",
-    "@vscode/test-electron": "^2.5.2",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.0",
     "oxlint": "^1.99.0",
