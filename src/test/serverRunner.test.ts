@@ -413,3 +413,87 @@ suite("dispatchRun handler lifecycle", () => {
     assert.strictEqual(client.totalAttached(), 0, "handlers must still be cleaned up");
   });
 });
+
+suite("dispatchRun debug runs", () => {
+  const ready = { adapter: "debugpy", host: "127.0.0.1", port: 5678, pid: 42 };
+
+  // Answers `run` only once the test emits `run_complete`.
+  class DebugClient extends TrackingClient {
+    override supportsCancel = true;
+    sent: { method: string; params: { run_id: string; debug?: true } }[] = [];
+    override request<T = unknown>(method: string, params?: unknown): Promise<T> {
+      this.sent.push({ method, params: params as { run_id: string; debug?: true } });
+      return method === "cancel"
+        ? Promise.resolve({} as T)
+        : new Promise<T>((resolve) =>
+            this.onNotification("run_complete", () => resolve({} as T)),
+          );
+    }
+    emit(method: string, params: unknown): void {
+      for (const handler of this.attached.get(method) ?? []) {
+        handler(params);
+      }
+    }
+    get runId(): string {
+      const [run] = this.sent;
+      assert.ok(run);
+      return run.params.run_id;
+    }
+  }
+
+  function debugRun(client: DebugClient, onDebugReady: (r: unknown) => Promise<void>) {
+    return dispatchRun(
+      client,
+      request(),
+      {} as unknown as vscode.TestRun,
+      new Map(),
+      defaultConfig(),
+      "/workspace",
+      new vscode.CancellationTokenSource().token,
+      { stopServerOnCancel: true, onDebugReady },
+    );
+  }
+
+  test("asks for a debug run and attaches only to its own worker", async () => {
+    const client = new DebugClient();
+    const attached: unknown[] = [];
+    const run = debugRun(client, (r) => {
+      attached.push(r);
+      return Promise.resolve();
+    });
+    assert.strictEqual(client.sent[0]?.params.debug, true);
+    client.emit("debug_ready", { ...ready, run_id: "someone-else" });
+    client.emit("debug_ready", { run_id: "someone-else", port: "malformed" });
+    client.emit("debug_ready", { ...ready, run_id: client.runId });
+    client.emit("run_complete", { run_id: client.runId });
+    await run;
+    assert.deepStrictEqual(attached, [{ ...ready, run_id: client.runId }]);
+    assert.deepStrictEqual(client.sent.map((s) => s.method), ["run"]);
+  });
+
+  for (const [name, params, attach, error] of [
+    [
+      "attaching fails",
+      ready,
+      () => Promise.reject(new Error("no debugger")),
+      /no debugger/,
+    ],
+    [
+      "debug_ready is malformed",
+      { ...ready, port: "5678" },
+      () => Promise.resolve(),
+      /unexpected debug_ready/,
+    ],
+  ] as const) {
+    test(`cancels the waiting worker and reports it when ${name}`, async () => {
+      const client = new DebugClient();
+      const run = debugRun(client, attach);
+      client.emit("debug_ready", { ...params, run_id: client.runId });
+      await assert.rejects(run, error);
+      assert.deepStrictEqual(client.sent[1], {
+        method: "cancel",
+        params: { run_id: client.runId },
+      });
+    });
+  }
+});

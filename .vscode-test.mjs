@@ -25,6 +25,7 @@ export default defineConfig([
 		label: "e2e",
 		files: "out/e2e/**/*.test.js",
 		workspaceFolder: e2eWorkspace(),
+		installExtensions: ["ms-python.debugpy"],
 		extensionDevelopmentPath: [resolve("."), resolve("e2e/harness")],
 		launchArgs: [
 			"--disable-workspace-trust",

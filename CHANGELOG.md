@@ -11,7 +11,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   does not answer within 2 seconds, still restart the server.
 - Fix: a test with a non-ASCII name could lose its result when a chunk of
   Tryke's output ended partway through a character.
-- Docs: remove the claim that tests can be debugged from the Test Explorer.
+- Debug tests from the Test Explorer: the new Debug profile attaches the Python
+  debugger to the worker, so breakpoints in tests are hit. Requires the Python
+  Debugger extension and a Tryke version that supports debug runs.
 
 ## [0.0.10] - 2026-07-04
 

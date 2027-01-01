@@ -33,6 +33,7 @@ See the [Tryke docs](https://thejchap.github.io/tryke/) for writing tests.
 - **Direct mode** — spawns `tryke test` per run.
 - **Watch mode session** — streams results from `tryke` as files change.
 - **Changed-files runs** — optionally limit runs to tests affected by your git diff.
+- **Debugging** — choose **Debug Test** to stop at breakpoints in your tests. Needs the [Python Debugger](https://marketplace.visualstudio.com/items?itemName=ms-python.debugpy) extension and a Tryke version with debug support. Debug runs use the Tryke server whatever `tryke.mode` is, and stopping the debugger cancels the run.
 - **Dedicated output channels** — `Tryke` for extension activity, `Tryke Server` for piped server logs (stderr; stdout carries the RPC session).
 
 ## Commands

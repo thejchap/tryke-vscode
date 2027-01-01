@@ -3,12 +3,15 @@ import * as crypto from "crypto";
 import { TrykeConfig } from "./config";
 import { RunParams } from "./types";
 import {
+  DebugReadyParams,
+  DebugReadyParamsSchema,
   RunStartParamsSchema,
   TestCompleteParamsSchema,
   RunCompleteParamsSchema,
 } from "./schema";
 import { reportResult } from "./resultMapper";
 import { assertionGutter } from "./assertionGutter";
+import { TrykeClient } from "./client";
 import { ensureServer, stopServer, stopServerAndWait } from "./serverManager";
 import { buildTestId } from "./testId";
 import { log } from "./log";
@@ -48,8 +51,20 @@ export interface DispatchOptions {
   // or cancelling one run would kill every other run and the watch session
   // sharing it.
   stopServerOnCancel: boolean;
+  // Makes this a debug run. Called when a worker is waiting for a debugger;
+  // the run is cancelled if this rejects.
+  onDebugReady?: (ready: DebugReadyParams) => Promise<void>;
 }
 
+/** The shared server's client, once the server can accept a new run. */
+export async function ensureServerForRun(
+  config: TrykeConfig,
+  workspaceRoot: string,
+): Promise<TrykeClient> {
+  // A server that is ignoring a cancel is about to be replaced.
+  await pendingCancel;
+  return ensureServer(config, workspaceRoot);
+}
 
 export async function runServer(
   request: vscode.TestRunRequest,
@@ -62,9 +77,7 @@ export async function runServer(
   // The server speaks JSON-RPC over its own stdio, so every run shares
   // the one session owned by serverManager. Per-run isolation comes from
   // run_id filtering in dispatchRun, not from per-run connections.
-  // A server that is ignoring a cancel is about to be replaced.
-  await pendingCancel;
-  const client = await ensureServer(config, workspaceRoot);
+  const client = await ensureServerForRun(config, workspaceRoot);
   // One-off run: cancelling it must stop the server-side run even when that
   // takes the whole server down.
   await dispatchRun(client, request, testRun, testMap, config, workspaceRoot, token, {
@@ -204,9 +217,29 @@ export async function dispatchRun(
     runCompleteResolve?.();
   };
 
+  const { onDebugReady: attachDebugger } = opts;
+  let attachFailed: ((err: unknown) => void) | undefined;
+  const onDebugReady = (params: unknown): void => {
+    const owner = DebugReadyParamsSchema.pick({ run_id: true }).safeParse(params);
+    if (owner.success && owner.data.run_id !== runId) {
+      return;
+    }
+    const parsed = DebugReadyParamsSchema.safeParse(params);
+    if (!parsed.success) {
+      // The worker waits until something attaches, so this can't be skipped.
+      log("server: malformed debug_ready:", parsed.error.message);
+      attachFailed?.(new Error("Tryke sent an unexpected debug_ready message"));
+      return;
+    }
+    attachDebugger?.(parsed.data).catch((err: unknown) => attachFailed?.(err));
+  };
+
   client.onNotification("run_start", onRunStart);
   client.onNotification("test_complete", onTestComplete);
   client.onNotification("run_complete", onRunComplete);
+  if (attachDebugger) {
+    client.onNotification("debug_ready", onDebugReady);
+  }
 
   // Hoisted so the finally can dispose it on every exit path (success,
   // error, cancel). In watch mode the same token is shared across every
@@ -215,7 +248,7 @@ export async function dispatchRun(
   let cancelSub: vscode.Disposable | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
-      cancelSub = token.onCancellationRequested(() => {
+      const cancel = (): void => {
         if (client.supportsCancel) {
           pendingCancel = cancelRun(client, runId, opts.stopServerOnCancel);
         } else if (opts.stopServerOnCancel) {
@@ -223,8 +256,15 @@ export async function dispatchRun(
           // next ensureServer waits for this child and starts a clean one.
           stopServer();
         }
+      };
+      cancelSub = token.onCancellationRequested(() => {
+        cancel();
         resolve();
       });
+      attachFailed = (err): void => {
+        cancel();
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
 
       // Already cancelled before we even dispatched — don't start a
       // server-side run the caller has already abandoned.
@@ -234,6 +274,9 @@ export async function dispatchRun(
       }
 
       const params = buildRunParams(request, config, runId);
+      if (attachDebugger) {
+        params.debug = true;
+      }
       client.request("run", params).then(async () => {
         if (!runCompleteSeen) {
           await Promise.race([
@@ -249,6 +292,7 @@ export async function dispatchRun(
     client.offNotification("run_start", onRunStart);
     client.offNotification("test_complete", onTestComplete);
     client.offNotification("run_complete", onRunComplete);
+    client.offNotification("debug_ready", onDebugReady);
   }
 }
 

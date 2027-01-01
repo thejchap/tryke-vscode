@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { getConfig } from "./config";
 import { discoverTests } from "./discovery";
-import { resolveRunner } from "./runner";
+import { runDebug } from "./debugRunner";
+import { resolveRunner, RunFn } from "./runner";
 import { runDirect } from "./directRunner";
 import { WatchSession } from "./watchSession";
 import {
@@ -46,6 +47,14 @@ export class TrykeTestController implements vscode.Disposable {
       false,
     );
     this.disposables.push(changedProfile);
+
+    const debugProfile = this.controller.createRunProfile(
+      "Debug Tests",
+      vscode.TestRunProfileKind.Debug,
+      (request, token) => this.runOnce(request, token, runDebug, "debug run"),
+      true,
+    );
+    this.disposables.push(debugProfile);
 
     this.watcher = vscode.workspace.createFileSystemWatcher("**/*.py");
     const onChange = () => {
@@ -138,6 +147,29 @@ export class TrykeTestController implements vscode.Disposable {
       return;
     }
 
+    await this.runOnce(request, token, resolveRunner(config), "run");
+  }
+
+  private async runChangedTests(
+    request: vscode.TestRunRequest,
+    token: vscode.CancellationToken,
+  ): Promise<void> {
+    const runChanged: RunFn = (req, testRun, testMap, config, workspaceRoot, tok) =>
+      runDirect(req, testRun, testMap, { ...config, changed: "only" }, workspaceRoot, tok);
+    await this.runOnce(request, token, runChanged, "changed run");
+  }
+
+  private async runOnce(
+    request: vscode.TestRunRequest,
+    token: vscode.CancellationToken,
+    runner: RunFn,
+    label: string,
+  ): Promise<void> {
+    const workspaceRoot = this.getWorkspaceRoot();
+    if (workspaceRoot === undefined || workspaceRoot === "") {
+      return;
+    }
+
     const testRun = this.controller.createTestRun(request);
 
     // Mark included tests as enqueued
@@ -148,41 +180,10 @@ export class TrykeTestController implements vscode.Disposable {
     }
 
     try {
-      const runner = resolveRunner(config);
-      await runner(request, testRun, this.testMap, config, workspaceRoot, token);
+      await runner(request, testRun, this.testMap, getConfig(), workspaceRoot, token);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      vscode.window.showErrorMessage(`Tryke run failed: ${msg}`);
-    } finally {
-      testRun.end();
-    }
-  }
-
-  private async runChangedTests(
-    request: vscode.TestRunRequest,
-    token: vscode.CancellationToken,
-  ): Promise<void> {
-    const workspaceRoot = this.getWorkspaceRoot();
-    if (workspaceRoot === undefined || workspaceRoot === "") {
-      return;
-    }
-
-    const config = getConfig();
-    const changedConfig = { ...config, changed: "only" as const };
-
-    const testRun = this.controller.createTestRun(request);
-
-    const items = request.include ?? this.getAllTestItems();
-    for (const item of items) {
-      testRun.enqueued(item);
-      item.children.forEach((child) => testRun.enqueued(child));
-    }
-
-    try {
-      await runDirect(request, testRun, this.testMap, changedConfig, workspaceRoot, token);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      vscode.window.showErrorMessage(`Tryke changed run failed: ${msg}`);
+      vscode.window.showErrorMessage(`Tryke ${label} failed: ${msg}`);
     } finally {
       testRun.end();
     }

@@ -183,6 +183,15 @@ export const RunCompleteParamsSchema = z.object({
   run_id: z.string().nullish(),
 });
 
+// Sent once per `debug: true` run, when the worker is waiting for a debugger.
+export const DebugReadyParamsSchema = z.object({
+  run_id: z.string(),
+  adapter: z.literal("debugpy"),
+  host: z.string(),
+  port: z.number(),
+  pid: z.number(),
+});
+
 export const RunResponseSchema = z.object({
   run_id: z.string(),
   summary: TrykeRunSummarySchema,
@@ -190,7 +199,7 @@ export const RunResponseSchema = z.object({
 
 export const InitializeResponseSchema = z.object({
   version: z.string(),
-  capabilities: z.object({ cancel: z.boolean().optional() }),
+  capabilities: z.object({ cancel: z.boolean().optional(), debug: z.boolean().optional() }),
 });
 
 // Inferred types — these are the canonical TS types for the wire format.
@@ -211,4 +220,5 @@ export type JsonRpcMessage = z.infer<typeof JsonRpcMessageSchema>;
 export type RunStartParams = z.infer<typeof RunStartParamsSchema>;
 export type TestCompleteParams = z.infer<typeof TestCompleteParamsSchema>;
 export type RunCompleteParams = z.infer<typeof RunCompleteParamsSchema>;
+export type DebugReadyParams = z.infer<typeof DebugReadyParamsSchema>;
 export type RunResponse = z.infer<typeof RunResponseSchema>;

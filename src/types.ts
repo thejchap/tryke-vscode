@@ -43,6 +43,7 @@ export interface RunParams {
   filter?: string;
   paths?: string[];
   markers?: string;
+  debug?: true;
 }
 
 export interface DiscoverParams {
