@@ -2,7 +2,7 @@
 
 ## Local development
 
-Use Node.js 22, matching CI, and install the locked dependencies:
+Use Node.js 24 (24.5 or newer), matching CI, and install the locked dependencies:
 
 ```bash
 npm ci
